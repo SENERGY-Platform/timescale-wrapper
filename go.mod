@@ -4,19 +4,19 @@ go 1.27
 
 require (
 	github.com/SENERGY-Platform/analytics-serving v0.1.6
-	github.com/SENERGY-Platform/converter v0.0.19
+	github.com/SENERGY-Platform/converter v0.0.33
 	github.com/SENERGY-Platform/device-repository v1.0.0
 	github.com/SENERGY-Platform/device-selection v1.0.1
 	github.com/SENERGY-Platform/gin-middleware v0.14.5
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2
 	github.com/SENERGY-Platform/import-repository v0.5.2
 	github.com/SENERGY-Platform/models/go v0.0.0-20261124133222-4fa8ec1f8523
-	github.com/SENERGY-Platform/permissions-v2 v1.2.1
+	github.com/SENERGY-Platform/permissions-v2 v1.2.2
 	github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c
-	github.com/SENERGY-Platform/timescale-tableworker v0.2.3
+	github.com/SENERGY-Platform/timescale-tableworker v0.2.10
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c
 	github.com/coocood/freecache v1.2.7
-	github.com/exaring/otelpgx v0.13.0
+	github.com/exaring/otelpgx v0.14.0
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-contrib/requestid v1.0.10
 	github.com/gin-gonic/gin v1.12.0
@@ -25,9 +25,9 @@ require (
 	github.com/jackc/pgerrcode v0.0.0-20250907135507-afb5586c32a6
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/swaggo/swag v1.16.6
-	go.opentelemetry.io/otel v1.47.0
-	go.opentelemetry.io/otel/sdk v1.47.0
-	go.opentelemetry.io/otel/trace v1.47.0
+	go.opentelemetry.io/otel v1.48.0
+	go.opentelemetry.io/otel/sdk v1.48.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	golang.org/x/sync v0.25.0
 )
 
@@ -115,8 +115,8 @@ require (
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0 // indirect
-	go.opentelemetry.io/otel/log v1.47.0 // indirect
-	go.opentelemetry.io/otel/metric v1.47.0 // indirect
+	go.opentelemetry.io/otel/log v1.48.0 // indirect
+	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/arch v0.33.0 // indirect
