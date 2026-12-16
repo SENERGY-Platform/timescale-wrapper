@@ -26,7 +26,9 @@
 package tablenames
 
 import (
+	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/SENERGY-Platform/models/go/models"
@@ -68,6 +70,99 @@ func ExportTableName(userId, exportId string) (string, error) {
 type ContinuousAggregateColumn struct {
 	Name      string
 	GroupType string
+	// Filter names the per-column FILTER the view must carry. The zero value is the unfiltered
+	// aggregate, which never matches a filtered view definition.
+	Filter ContinuousAggregateFilter
+}
+
+// ContinuousAggregateFilter is the FILTER clause a continuous aggregate puts on a column's
+// aggregate, so that rows without a usable value do not take part in the bucket.
+type ContinuousAggregateFilter string
+
+const (
+	// NoFilter is the plain aggregate: last(c, "time") AS c.
+	NoFilter ContinuousAggregateFilter = ""
+	// FilterNotNull is last(c, "time") FILTER (WHERE (c IS NOT NULL)) AS c.
+	FilterNotNull ContinuousAggregateFilter = "not-null"
+	// FilterNotZero is last(c, "time") FILTER (WHERE (c <> (0)::double precision)) AS c. A
+	// comparison with NULL is not true, so it excludes NULL as well.
+	FilterNotZero ContinuousAggregateFilter = "not-zero"
+)
+
+// ErrNoContinuousAggregate is returned where the filters of an element rule out every continuous
+// aggregate, so the base table has to be read.
+var ErrNoContinuousAggregate = errors.New("the filters of the element can not be answered by a continuous aggregate")
+
+// ContinuousAggregateElementFilter is the part of an element filter that decides whether a
+// continuous aggregate can answer it. It mirrors model.QueriesRequestElementFilter.
+type ContinuousAggregateElementFilter struct {
+	Column string
+	Math   *string
+	Type   string
+	Value  interface{}
+}
+
+// ContinuousAggregateFilterFor decides which filtered view an element with filters can be read
+// from. Without filters it returns NoFilter. With filters, a view may be used only if no filter
+// has a math operation, every filter is on one column C, every requested column is C, and the
+// filters are either "!= 0" (optionally with "!= null"), giving FilterNotZero, or only "!= null",
+// giving FilterNotNull. Anything else returns ErrNoContinuousAggregate.
+func ContinuousAggregateFilterFor(filters []ContinuousAggregateElementFilter, columns []string) (ContinuousAggregateFilter, error) {
+	if len(filters) == 0 {
+		return NoFilter, nil
+	}
+	column := filters[0].Column
+	notZero, notNull := false, false
+	for _, filter := range filters {
+		if filter.Math != nil || filter.Column != column || filter.Type != "!=" {
+			return NoFilter, ErrNoContinuousAggregate
+		}
+		switch {
+		case filter.Value == nil:
+			notNull = true
+		case isZero(filter.Value):
+			notZero = true
+		default:
+			return NoFilter, ErrNoContinuousAggregate
+		}
+	}
+	if len(columns) == 0 {
+		return NoFilter, ErrNoContinuousAggregate
+	}
+	for _, c := range columns {
+		if c != column {
+			return NoFilter, ErrNoContinuousAggregate
+		}
+	}
+	if notZero {
+		return FilterNotZero, nil
+	}
+	if notNull {
+		return FilterNotNull, nil
+	}
+	return NoFilter, ErrNoContinuousAggregate
+}
+
+// isZero reports whether value is the number 0. A string "0" is not: it would compare as text.
+func isZero(value interface{}) bool {
+	switch v := value.(type) {
+	case float64:
+		return v == 0
+	case float32:
+		return v == 0
+	case int:
+		return v == 0
+	case int16:
+		return v == 0
+	case int32:
+		return v == 0
+	case int64:
+		return v == 0
+	case json.Number:
+		f, err := v.Float64()
+		return err == nil && f == 0
+	}
+	return false
 }
 
 // ContinuousAggregateQuery returns the SQL that looks up, in
@@ -88,8 +183,18 @@ func ContinuousAggregateQuery(table string, bucketInterval string, timezone stri
 		if err != nil {
 			return "", err
 		}
+		if column.Filter != NoFilter {
+			item, err := filteredItemRegexp(column, call)
+			if err != nil {
+				return "", err
+			}
+			// a regular expression, because the type of the zero literal depends on the column
+			query += "AND view_definition ~ " + sqlliteral.QuoteString(item) + " "
+			continue
+		}
 		// PostgreSQL prints one select item per line: the item ends with a comma, or with the line
-		// break before FROM. Matching the end keeps "AS value" from matching "AS value_last".
+		// break before FROM. Matching the end keeps "AS value" from matching "AS value_last". The
+		// call is followed directly by AS, so a filtered item (FILTER before AS) never matches.
 		pattern := sqlliteral.EscapeString(likeEscape(call))
 		query += "AND view_definition LIKE ANY (ARRAY['%" + pattern + ",%', '%" + pattern + "' || chr(10) || '%']) "
 	}
@@ -120,6 +225,26 @@ func continuousAggregateCall(column ContinuousAggregateColumn) (string, error) {
 	default:
 		return "", errors.New("group type " + column.GroupType + " can not be read from a continuous aggregate")
 	}
+}
+
+// filteredItemRegexp renders the select item of a filtered aggregate as a regular expression for
+// view_definition: the call from continuousAggregateCall, the FILTER clause as PostgreSQL prints
+// it, then AS name up to the comma or line break that ends the item. The zero literal is printed
+// with a cast to the column's type, e.g. (0)::double precision, or bare for integer columns.
+func filteredItemRegexp(column ContinuousAggregateColumn, call string) (string, error) {
+	name := viewDefinitionIdentifier(column.Name)
+	call = strings.TrimSuffix(call, " AS "+name)
+	var condition string
+	switch column.Filter {
+	case FilterNotNull:
+		condition = regexp.QuoteMeta(name + " IS NOT NULL")
+	case FilterNotZero:
+		condition = regexp.QuoteMeta(name+" <> ") + `(\(0\)::[a-z0-9_ ]+|0)`
+	default:
+		return "", errors.New("unknown continuous aggregate filter " + string(column.Filter))
+	}
+	// the caller appends a line break through chr(10) in LIKE; here the end is a character class
+	return regexp.QuoteMeta(call+" FILTER (WHERE (") + condition + regexp.QuoteMeta(")) AS "+name) + "[,\n]", nil
 }
 
 // likeEscape escapes the wildcards of LIKE, with the default escape character backslash, so that

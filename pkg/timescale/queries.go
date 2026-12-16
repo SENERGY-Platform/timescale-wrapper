@@ -441,6 +441,10 @@ func (wrapper *Wrapper) tableName(ctx context.Context, element model.QueriesRequ
 		// check if CA View available. Continuous aggregates are built over plain columns and do not
 		// cover values read from inside a JSONB column.
 		query, err := getCAQuery(element, table, timezone)
+		if errors.Is(err, tablenames.ErrNoContinuousAggregate) {
+			// the filters of the element need the rows themselves
+			return table, nil
+		}
 		if err != nil {
 			log.Logger.WarnContext(ctx, "getCAQuery failed", "error", err)
 			return table, nil
@@ -485,13 +489,31 @@ func (wrapper *Wrapper) lookupCAView(ctx context.Context, query string) (string,
 // tablenames.ContinuousAggregateQuery. A column with a nil GroupType maps to the empty string,
 // which ContinuousAggregateQuery rejects the same way this function used to reject it directly.
 func getCAQuery(element model.QueriesRequestElement, table string, timezone string) (string, error) {
+	var filters []tablenames.ContinuousAggregateElementFilter
+	if element.Filters != nil {
+		for _, filter := range *element.Filters {
+			filters = append(filters, tablenames.ContinuousAggregateElementFilter{Column: filter.Column, Math: filter.Math, Type: filter.Type, Value: filter.Value})
+		}
+	}
+	names := make([]string, len(element.Columns))
+	for i, column := range element.Columns {
+		names[i] = column.Name
+	}
+	// The views are built per column with a FILTER on that column, so an element with filters is
+	// answered only by a view carrying exactly that filter, and otherwise from the base table.
+	// The filters stay in the WHERE clause on the view's rows: buckets whose filtered value is NULL
+	// drop out, as they have no row of their own in the filtered raw data.
+	filter, err := tablenames.ContinuousAggregateFilterFor(filters, names)
+	if err != nil {
+		return table, err
+	}
 	columns := make([]tablenames.ContinuousAggregateColumn, len(element.Columns))
 	for i, column := range element.Columns {
 		groupType := ""
 		if column.GroupType != nil {
 			groupType = *column.GroupType
 		}
-		columns[i] = tablenames.ContinuousAggregateColumn{Name: column.Name, GroupType: groupType}
+		columns[i] = tablenames.ContinuousAggregateColumn{Name: column.Name, GroupType: groupType, Filter: filter}
 	}
 	query, err := tablenames.ContinuousAggregateQuery(table, *element.GroupTime, timezone, columns)
 	if err != nil {
