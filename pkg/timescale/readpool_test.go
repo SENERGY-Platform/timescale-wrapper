@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/SENERGY-Platform/timescale-wrapper/pkg/configuration"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // newTestWrapper builds a wrapper through NewWrapper without a database: pgxpool connects on first
@@ -78,7 +79,7 @@ func TestReadHostAloneKeepsTheWriteCredentials(t *testing.T) {
 	if host := wrapper.writePool.Config().ConnConfig.Host; host != "primary.example" {
 		t.Errorf("write pool points at %v, want primary.example", host)
 	}
-	got := wrapper.readPool.Config()
+	got := wrapper.readPool.(*pgxpool.Pool).Config()
 	if got.ConnConfig.Host != "replicas.example" || got.ConnConfig.Port != 5433 || got.ConnConfig.User != "writer" ||
 		got.ConnConfig.Password != "writer-pw" || got.ConnConfig.Database != "timescale" || got.MaxConns != 7 {
 		t.Errorf("read pool built from the wrong values: %+v", got.ConnConfig)
@@ -91,7 +92,7 @@ func TestReadCredentialsOverrideTheWriteOnes(t *testing.T) {
 	config.PostgresReadUser = "reader"
 	config.PostgresReadPw = "reader-pw"
 	wrapper := newTestWrapper(t, config)
-	got := wrapper.readPool.Config().ConnConfig
+	got := wrapper.readPool.(*pgxpool.Pool).Config().ConnConfig
 	if got.User != "reader" || got.Password != "reader-pw" {
 		t.Errorf("read pool logs in as %v with %v, want reader with reader-pw", got.User, got.Password)
 	}

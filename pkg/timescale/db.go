@@ -22,7 +22,6 @@ import (
 	"github.com/SENERGY-Platform/timescale-wrapper/pkg/log"
 	"github.com/SENERGY-Platform/timescale-wrapper/pkg/tracing"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
@@ -65,7 +64,7 @@ func (wrapper *Wrapper) ExecuteQuery(ctx context.Context, query string) (res [][
 	return executeQuery(ctx, wrapper.readPool, query)
 }
 
-func executeQuery(ctx context.Context, pool *pgxpool.Pool, query string) (res [][]interface{}, err error) {
+func executeQuery(ctx context.Context, pool reader, query string) (res [][]interface{}, err error) {
 	rows, err := pool.Query(ctx, query)
 	if err != nil {
 		return nil, err

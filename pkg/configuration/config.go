@@ -76,6 +76,23 @@ type ConfigStruct struct {
 	PostgresReadHost string `json:"postgres_read_host"`
 	PostgresReadUser string `json:"postgres_read_user" config:"secret"`
 	PostgresReadPw   string `json:"postgres_read_pw" config:"secret"`
+
+	// PostgresReadDiscoveryHost is a DNS name that resolves to every instance of the database, typically a
+	// headless service. The wrapper resolves it itself, keeps one pool per address and sends each read to
+	// the instance that is least busy, instead of leaving the choice to whatever sits behind
+	// PostgresReadHost.
+	//
+	// That choice is what this replaces: a service in front of the replicas balances TCP connections, not
+	// queries, and a pooled connection stays on its instance for up to an hour, so a few large queries
+	// can share one instance while the other idles.
+	//
+	// It wins over PostgresReadHost when both are set, so a deployment can name both and drop this
+	// variable to go back. Empty keeps the behaviour of PostgresReadHost. What the instances share with
+	// each other and with the write connection: port, database and PostgresMaxConns (per instance, so one
+	// instance can carry the full load when the others are gone; ExecuteQueries still runs at most
+	// PostgresMaxConns queries at once in total), PostgresReadUser and PostgresReadPw with the same fallbacks to
+	// PostgresUser and PostgresPw.
+	PostgresReadDiscoveryHost string `json:"postgres_read_discovery_host"`
 }
 
 type Config = *ConfigStruct

@@ -33,10 +33,14 @@ type Wrapper struct {
 	config configuration.Config
 	// writePool serves only the statements that change the database: the materialized views and
 	// refresh jobs of the locate import and the job cleanup at startup. Everything else goes
-	// through readPool, which may point at a replica. Without configuration.PostgresReadHost both
-	// are the same pool.
+	// through readPool, which may point at a replica. Without configuration.PostgresReadHost and
+	// configuration.PostgresReadDiscoveryHost both are the same pool.
+	//
+	// readPool is the reader interface rather than a pool: with PostgresReadDiscoveryHost it is a
+	// balancer over one pool per database instance. writePool stays a *pgxpool.Pool because
+	// pgx.BeginFunc takes the pool itself.
 	writePool        *pgxpool.Pool
-	readPool         *pgxpool.Pool
+	readPool         reader
 	importRepoClient importRepo.Interface
 	servingClient    *serving.Client
 	// caViews caches the outcome of the continuous-aggregate lookup in tableName, keyed by the

@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"time"
 
 	serving "github.com/SENERGY-Platform/analytics-serving/client"
 	"github.com/SENERGY-Platform/gin-middleware/otelx"
@@ -73,8 +74,14 @@ func NewWrapper(ctx context.Context, wg *sync.WaitGroup, config configuration.Co
 	if err != nil {
 		return nil, err
 	}
-	readPool := writePool
-	if config.PostgresReadHost != "" {
+	var readPool reader = writePool
+	switch {
+	case config.PostgresReadDiscoveryHost != "":
+		if config.PostgresReadHost != "" {
+			logger().InfoContext(ctx, "postgres_read_discovery_host is set, ignoring postgres_read_host", "read_host", config.PostgresReadHost, "discovery_host", config.PostgresReadDiscoveryHost)
+		}
+		readPool = newBalancer(ctx, wg, config, writePool)
+	case config.PostgresReadHost != "":
 		readPool, err = newPool(ctx, wg, config, config.PostgresReadHost,
 			cmp.Or(config.PostgresReadUser, config.PostgresUser),
 			cmp.Or(config.PostgresReadPw, config.PostgresPw))
@@ -88,14 +95,7 @@ func NewWrapper(ctx context.Context, wg *sync.WaitGroup, config configuration.Co
 // newPool opens a pool against host with the port, database and pool size of config, and closes
 // it when ctx ends.
 func newPool(ctx context.Context, wg *sync.WaitGroup, config configuration.Config, host, user, pw string) (*pgxpool.Pool, error) {
-	poolConfig, err := pgxpool.ParseConfig(postgresDSN(host, config.PostgresPort, config.PostgresDb, user, pw))
-	if err != nil {
-		return nil, err
-	}
-	poolConfig.ConnConfig.Tracer = otelpgx.NewTracer()
-	poolConfig.MaxConns = MaxConns(config)
-
-	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	pool, err := openPool(ctx, config, host, user, pw, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +106,22 @@ func newPool(ctx context.Context, wg *sync.WaitGroup, config configuration.Confi
 		wg.Done()
 	}()
 	return pool, nil
+}
+
+// openPool opens a pool like newPool but leaves closing it to the caller, because the balancer
+// closes the pool of an instance that left the DNS answer long before ctx ends. A connectTimeout
+// above zero bounds every attempt to open a connection, TCP connect included.
+func openPool(ctx context.Context, config configuration.Config, host, user, pw string, connectTimeout time.Duration) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(postgresDSN(host, config.PostgresPort, config.PostgresDb, user, pw))
+	if err != nil {
+		return nil, err
+	}
+	poolConfig.ConnConfig.Tracer = otelpgx.NewTracer()
+	poolConfig.MaxConns = MaxConns(config)
+	if connectTimeout > 0 {
+		poolConfig.ConnConfig.ConnectTimeout = connectTimeout
+	}
+	return pgxpool.NewWithConfig(ctx, poolConfig)
 }
 
 func (wrapper *Wrapper) Migrate(ctx context.Context) error {

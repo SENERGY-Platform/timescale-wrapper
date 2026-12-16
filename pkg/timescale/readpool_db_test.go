@@ -201,7 +201,7 @@ func (f *readTestFixture) wrapper(t *testing.T, readRole string) *Wrapper {
 	if current[0][0] != readRole {
 		t.Fatalf("reads run as %v, want %v", current[0][0], readRole)
 	}
-	if _, err := wrapper.readPool.Exec(t.Context(), "CREATE TABLE public.ts_wrapper_test_forbidden (x INT)"); err == nil {
+	if _, err := wrapper.readPool.(*pgxpool.Pool).Exec(t.Context(), "CREATE TABLE public.ts_wrapper_test_forbidden (x INT)"); err == nil {
 		_, _ = f.admin.Exec(context.Background(), "DROP TABLE public.ts_wrapper_test_forbidden")
 		t.Fatalf("%v may create tables, so it cannot tell a misrouted write", readRole)
 	}
