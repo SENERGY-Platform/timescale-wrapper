@@ -3,8 +3,8 @@ module github.com/SENERGY-Platform/timescale-wrapper
 go 1.27
 
 require (
-	github.com/SENERGY-Platform/analytics-serving v0.1.6
-	github.com/SENERGY-Platform/converter v0.0.34
+	github.com/SENERGY-Platform/analytics-serving v0.1.7
+	github.com/SENERGY-Platform/converter v0.0.35
 	github.com/SENERGY-Platform/device-repository v1.0.0
 	github.com/SENERGY-Platform/device-selection v1.0.1
 	github.com/SENERGY-Platform/gin-middleware v0.14.5
@@ -13,9 +13,9 @@ require (
 	github.com/SENERGY-Platform/models/go v0.0.0-20261210081758-236b35840102
 	github.com/SENERGY-Platform/permissions-v2 v1.3.1
 	github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c
-	github.com/SENERGY-Platform/timescale-tableworker v0.2.12
+	github.com/SENERGY-Platform/timescale-tableworker v0.2.15
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c
-	github.com/coocood/freecache v1.2.7
+	github.com/coocood/freecache v1.2.8
 	github.com/exaring/otelpgx v0.14.0
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-contrib/requestid v1.0.10
